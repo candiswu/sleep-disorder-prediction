@@ -2,8 +2,9 @@
 
 Predicting whether a person has a sleep disorder (sleep apnea or insomnia)
 from lifestyle and health measures, comparing six machine learning models in
-R with tidymodels. Originally my final project for PSTAT 131/231 (Machine
-Learning) at UCSB, Spring 2024; revisited and corrected in 2026.
+R with tidymodels. Originally my final project for PSTAT 231 (graduate
+Statistical Machine Learning) at UCSB, Spring 2024; revisited and corrected
+in 2026.
 
 **Read the report:** download and open `final_project.html` in a browser.
 
