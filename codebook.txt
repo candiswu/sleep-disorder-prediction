@@ -1,0 +1,15 @@
+﻿- `gender`: The gender of the individual (Male/Female).
+- `age`: The age of the individual in years.
+- `occupation`: The occupation or profession of the individual.
+- `sleep_duration`: The number of hours the individual sleeps per day.
+- `quality_of_sleep`: A subjective rating of the quality of sleep, ranging from 1 to 10.
+- `physical_activity_level`: The number of minutes the individual engages in physical activity daily.
+- `stress_level`: A subjective rating of the stress level experienced by the individual, ranging from 1 to 10.
+- `bmi_category`: The BMI category of the individual (e.g., Underweight, Normal, Overweight).
+- `systolic_bp`: The systolic blood pressure measurement of the individual.
+- `diastolic_bp`: The diastolic blood pressure measurement of the individual.
+- `heart_rate`: The resting heart rate of the individual in beats per minute (bpm).
+- `daily_steps`: The number of steps the individual takes per day.
+- `sleep_disorder`: The presence or absence of a sleep disorder in the individual (None, Insomnia, Sleep Apnea).
+- `class`: The indicator for whether an individual has a sleep disorder is represented as 0 for no and 1 for yes.
+- `bp_category`: The combined systolic and diastolic readings to determine an individuals overall blood pressure category (Normal, Elevated, Hypertension, etc.).
