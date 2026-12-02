@@ -45,7 +45,7 @@ cross-validation (0.87 vs. 0.86), within one standard error.
 
 ### Can it do better?
 
-17 people in the data have identical measurements but different diagnoses,
+17 sets of identical measurements appear with different diagnoses,
 so **no model can exceed 87.1% accuracy** on this data. A comparison with
 10-fold cross-validation repeated 5 times shows:
 
