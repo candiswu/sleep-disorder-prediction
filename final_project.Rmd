@@ -38,9 +38,6 @@ Across all age groups, inadequate sleep affects cognitive functions like concent
 *Insomnia* involves difficulty falling asleep, staying asleep, or waking up too early. It can be triggered by stress, anxiety, or poor sleep habits. Symptoms include lying awake for long periods, frequent night awakenings, and feeling unrefreshed despite adequate sleep time. Chronic insomnia can lead to fatigue, irritability, and difficulty focusing, which can negatively impact academic performance and mental health.
 
 
-<center>
-![](images/meme1.jpg){ width=400px }
-</center>
 
 ## Project Outline
 Now that we've given some background information about the project, let's detail our strategy for constructing our final binary classification model. To start off, we'll load our dataset and perform thorough data cleaning and manipulation to gain deeper insights into the data. We'll then execute a training/test split, devise a recipe, and implement 10-fold cross-validation to implement on models including logistic regression, linear discriminant analysis, lasso regression, decision tree, random forest, and k-nearest neighbors. Following model training, we'll assess their performance and select the optimal model to apply to our test dataset. Applying will allow us to gauge the effectiveness of our model in accurately predicting the presence of sleep disorders. Let's begin our exploration!
@@ -379,10 +376,7 @@ prep(sleep_recipe) %>% bake(sleep_train)
 
 ## K-Fold Cross Validation
 
-Earlier, in our EDA we found out that our data is imbalanced, which could lead to some problems when we run our models. So to prevent staying up all night trying to debug unnecessary errors and end up like this cat below.... We want to ensure our training and testing data are evenly split between the categories. How would we ensure this? 
-<center>
-![](images/meme2.jpg){ width=250px }
-</center>
+Earlier, in our EDA we found out that our data is imbalanced, which could lead to some problems when we run our models. We want to make sure each fold has a similar mix of people with and without a sleep disorder. How would we ensure this?
 
 Stratified cross-validation!
 
@@ -851,9 +845,3 @@ The most important lesson from revisiting this project in 2026 was about evaluat
 So, where do we go from here? The biggest limitation is the data itself: it is synthetic and small, so the next step would be a real, larger dataset with more diverse populations and additional health measures. Another intriguing avenue is incorporating time-series data. After taking PSTAT 174, I think capturing daily habits and their effects on sleep over weeks or months could offer a dynamic perspective that this approach doesn't cover.
 
 In conclusion, doing this project has been as enlightening as a good night's rest. It gave me hands-on experience with the full machine learning workflow and deepened my interest in combining data science with health.
-\
-\
-
-<center>
-![](images/meme3.jpg){ width=400px }
-</center>
