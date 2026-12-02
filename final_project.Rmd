@@ -1,8 +1,8 @@
 ---
-title: "Sleep Disorders Predition"
-subtitle: "Using Machine Learning Models to Predict Sleep Disorders Based on Lifestlye"
+title: "Sleep Disorder Prediction"
+subtitle: "Using Machine Learning Models to Predict Sleep Disorders Based on Lifestyle"
 author: "Candis Wu"
-date: "Spring 2024"
+date: "Spring 2024 (updated 2026)"
 output:
     html_document:
       theme: sandstone
@@ -22,8 +22,11 @@ knitr::opts_chunk$set(echo = TRUE)
 # Introduction
 Sleep is often taken for granted, yet it’s one of the most vital components of our health and well-being. The CDC estimates that over one-third of adults do not get enough sleep, and this chronic deprivation can lead to a range of serious health issues. The purpose of this project is to build machine learning models to predict whether or not an individual is struggling with a sleep disorder based on their daily lifestyle habits. We will be using the dataset [Sleep Health and Lifestyle Dataset](https://www.kaggle.com/datasets/uom190346a/sleep-health-and-lifestyle-dataset) sourced from Kaggle to implement multiple machine learning techniques and retain the most accurate model for our binary classification problem. 
 
+> **A note on the data (added in 2026).** The dataset's creator describes it as synthetic, made for illustrative purposes, so the people in it are not real patients. This project is a demonstration of a machine learning workflow, and its patterns should not be read as medical findings. The dataset also contains many exact duplicate rows, which I remove before modeling (see [Removing Duplicate Rows]).
+
+
 <center>
-![](/Users/candis/Desktop/spring'24/pstat131/final_project/image1.jpg){ width=400px }
+![](images/image1.jpg){ width=400px }
 </center>
 
 ## Why is this Relevant?
@@ -36,7 +39,7 @@ Across all age groups, inadequate sleep affects cognitive functions like concent
 
 
 <center>
-![](/Users/candis/Desktop/spring'24/pstat131/final_project/meme1.jpg){ width=400px }
+![](images/meme1.jpg){ width=400px }
 </center>
 
 ## Project Outline
@@ -49,34 +52,21 @@ Before we carry out any modeling, we have to explore the attributes of our data 
 ```{r, include = F}
 # Loading all necessary packages
 library(tidyverse)
-library(dplyr)
 library(tidymodels)
-library(readr)
-library(kknn)
 library(janitor)
-library(ISLR)
-library(discrim)
-library(poissonreg)
-library(glmnet)
-library(corrr)
-library(corrplot)
-library(randomForest)
-library(xgboost)
-library(rpart.plot)
-library(vip)
-library(ranger)
-library(tidytext)
-library(ggplot2)
-library(kableExtra)
-library(kernlab)
-library(caret)
+library(discrim)     # linear discriminant analysis
+library(glmnet)      # lasso
+library(ranger)      # random forest
+library(kknn)        # k-nearest neighbors
+library(rpart.plot)  # decision tree plot
+library(corrplot)    # correlation heat map
 theme_set(theme_bw())
 ```
 
 ## Loading and Exploring the Data 
 ```{r}
 # loading in the data
-sleep <- read.csv("sleep_health.csv")
+sleep <- read.csv("data/sleep_health.csv")
 sleep %>%
   head()
 # cleaning predictor names
@@ -157,6 +147,19 @@ sleep_clean$occupation <- as.factor(sleep_clean$occupation)
 sleep_clean$bmi_category <- as.factor(sleep_clean$bmi_category)
 sleep_clean$bp_category <- as.factor(sleep_clean$bp_category)
 ```
+
+## Removing Duplicate Rows
+
+Before going further, let's check whether any people appear more than once. Since we removed `person_id`, two rows that match on every other column describe the same person profile.
+
+```{r}
+n_before <- nrow(sleep_clean)
+sleep_clean <- sleep_clean %>% distinct()
+n_after <- nrow(sleep_clean)
+c(before = n_before, after = n_after, duplicates_removed = n_before - n_after)
+```
+
+`r n_before - n_after` of the `r n_before` rows (`r round(100 * (n_before - n_after) / n_before)`%) were exact copies of another row. This matters a lot for modeling: if copies of the same person end up in both the training and testing sets, the test set stops being "new, unseen data," and the model looks far more accurate than it really is. In my original 2024 version of this project I did not remove them, and the test results were inflated as a result. From here on we work with the `r n_after` unique rows.
 
 Now let's take quick look at our tidied dataset by displaying the first 6 rows.
 
@@ -348,7 +351,7 @@ Dimensions of our sleep testing dataset:
 dim(sleep_test)
 ```
 
-For splitting the data, I chose a proportion of 0.75 because it allows for more training data, while retaining enough data to be tested since there is a limited amount of observations. The training data has 280 observations while the testing data has 94 observations.
+For splitting the data, I chose a proportion of 0.75 because it allows for more training data, while retaining enough data to be tested since there is a limited amount of observations. The training data has `r nrow(sleep_train)` observations while the testing data has `r nrow(sleep_test)` observations.
 
 
 ## Building Our Recipes
@@ -378,7 +381,7 @@ prep(sleep_recipe) %>% bake(sleep_train)
 
 Earlier, in our EDA we found out that our data is imbalanced, which could lead to some problems when we run our models. So to prevent staying up all night trying to debug unnecessary errors and end up like this cat below.... We want to ensure our training and testing data are evenly split between the categories. How would we ensure this? 
 <center>
-![](/Users/candis/Desktop/spring'24/pstat131/final_project/meme2.jpg){ width=250px }
+![](images/meme2.jpg){ width=250px }
 </center>
 
 Stratified cross-validation!
@@ -402,30 +405,21 @@ Each of the models had a very similar process. I set up models for Logistic Regr
 4) Tune the model with certain parameters of choice.
 5) Select the most accurate model from all the tuning grid and finalize workflow with the tuning parameters
 6) Fit that model with our workflow to our the sleep training data
-7) Save our results to an RDA file to be loaded back into the project file (to save computing time)
+7) Compare the models using their cross-validation results
 
 ## Models and Results 
 
-Since our dataset is relatively small, with just 374 observations, we didn’t have to wait hours for our models to compile. However, we still ran each model separately, and saved the results so we can easily load them up for analysis later. While the steps for many of these models are the same, the following section will provide a brief description of how each model works. This will help distinguish the unique processes of each model we used in this project. 
-
-```{r}
-load("/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Logistic_Regression.rda")
-load("/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Linear_Discriminant.rda")
-load("/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Lasso_Regression.rda")
-load("/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Decision_Tree.rda")
-load("/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Random_Forest.rda")
-load("/Users/candis/Desktop/spring'24/pstat131/final_project/rda/K-Nearest-Neighbor.rda")
-```
+Since our dataset is small, with just `r nrow(sleep_clean)` unique observations, every model runs quickly, so this report trains all of them directly when it is knitted. While the steps for many of these models are the same, the following section will provide a brief description of how each model works.
 
 ### Logistic Regression
 
 Logistic regression is a statistical method used for modeling binary outcomes. Unlike linear regression, which predicts a continuous range of values, logistic regression predicts probabilities for a binary dependent variable, typically represented as 0 or 1. The image shows that while linear regression can predict values that exceed the 0 and 1 range, logistic regression produces an S-shaped curve that confines predictions within the 0 to 1 range. This makes logistic regression especially useful for scenarios where the outcome is categorical, such as determining the likelihood of an event happening or not, like predicting the presence or absence of a sleep disorder.
 
 <center>
-![](/Users/candis/Desktop/spring'24/pstat131/final_project/log_reg.jpg){ width=550px }
+![](images/log_reg.jpg){ width=550px }
 </center>
 
-```{r, eval = F}
+```{r}
 set.seed(7794)
 
 # setup model and workflow
@@ -437,16 +431,9 @@ log_wkflow <- workflow() %>%
   add_model(log_reg) %>% 
   add_recipe(sleep_recipe)
 
-# fit model to the training data
-log_fit <- fit(log_wkflow, sleep_train)
-predict(log_fit, new_data = sleep_train, type="prob")
-
-# fit model to the folds
+# estimate performance on the cross-validation folds
 log_kfold_fit <- fit_resamples(log_wkflow, sleep_folds)
 collect_metrics(log_kfold_fit)
-
-save(log_fit, log_kfold_fit,
-     file = "/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Logistic_Regression.rda")
 ```
 
 ### Linear Discriminant
@@ -455,10 +442,10 @@ Linear Discriminant Analysis (LDA) is a classification technique used to find a 
 
 
 <center>
-![](/Users/candis/Desktop/spring'24/pstat131/final_project/lda.jpg){ width=500px }
+![](images/lda.jpg){ width=500px }
 </center>
 
-```{r, eval = F}
+```{r}
 set.seed(7794)
 
 # setup model and workflow
@@ -470,28 +457,21 @@ lda_wkflow <- workflow() %>%
   add_model(lda_mod) %>% 
   add_recipe(sleep_recipe)
 
-# fitt model to the training data
-lda_fit <- fit(lda_wkflow, sleep_train)
-predict(lda_fit, new_data = sleep_train, type="prob")
-
-# fit model to the folds
+# estimate performance on the cross-validation folds
 lda_kfold_fit <- fit_resamples(lda_wkflow, sleep_folds)
 collect_metrics(lda_kfold_fit)
-
-save(lda_fit, lda_kfold_fit, 
-     file = "/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Linear_Discriminant.rda")
 ```
 
 
 ### Lasso Regression
 Lasso Regression predicts outcomes by selecting the most important features from a set of data. Imagine it as drawing a best-fit line through a scatter plot of data points, but with a twist: Lasso not only tries to fit the line as closely as possible but also works to simplify the model by reducing the influence of less important features, sometimes even setting their impact to zero. This helps us avoid over complicating the model and focus on the factors that matter most.
 
-```{r, eval = F}
+```{r}
 set.seed(7794)
 
-# setup model and workflow
-# tune penalty and mixture parameters
-lasso_spec <- multinom_reg(penalty = tune(), mixture = tune()) %>%
+# setup model and workflow: mixture = 1 makes this a lasso,
+# and we tune the penalty (how strongly coefficients are shrunk)
+lasso_spec <- logistic_reg(penalty = tune(), mixture = 1) %>%
   set_mode("classification") %>%
   set_engine("glmnet")
 
@@ -499,73 +479,49 @@ lasso_workflow <- workflow() %>%
   add_recipe(sleep_recipe) %>% 
   add_model(lasso_spec)
 
-# create parameter grid to tune hyper parameters
-lasso_pen_mix_grid <- grid_regular(penalty(range = c(-5, 5)), 
-                                   mixture(range = c(0,1)), 
-                                   levels = 10)
-lasso_pen_mix_grid
+# create parameter grid to tune the penalty
+lasso_grid <- grid_regular(penalty(range = c(-5, 0)), levels = 20)
 
-# fit the models to our folded data using
+# fit the models to our folded data
 lasso_tune_res <- tune_grid(
   lasso_workflow,
   resamples = sleep_folds, 
-  grid = lasso_pen_mix_grid
+  grid = lasso_grid,
+  metrics = metric_set(roc_auc)
 )
 
-# choose the model with the optimal roc_auc
-collect_metrics(lasso_tune_res)
-best_lasso_penalty <- select_best(lasso_tune_res, metric = "roc_auc")
-best_lasso_penalty
-
-# fit the model to the training set
-lasso_final <- finalize_workflow(lasso_workflow, best_lasso_penalty)
-lasso_final_fit <- fit(lasso_final, data = sleep_train)
-
-save(lasso_tune_res, lasso_final_fit, 
-     file = "/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Lasso_Regression.rda")
+show_best(lasso_tune_res, metric = "roc_auc", n = 3)
 ```
 
 
 ### Decision Tree
 Decision Trees make predictions by breaking down a complex decision-making process into more manageable steps. Imagine a tree where each branch represents a choice, and each leaf is an outcome. The tree starts with a question and splits into branches depending on the answer, leading to more questions or final outcomes. The tree learns from data by looking at historical examples and finding the best questions to ask at each step to accurately split the data into groups, helping us to make clear and understandable predictions based on the path the data takes through the tree.
 
-```{r, eval = F}
+```{r}
 set.seed(7794)
 
 # setup model and workflow
 # tune the `cost_complexity` hyper parameter
-dec_tree_spec <- decision_tree() %>%
+dec_tree_spec <- decision_tree(cost_complexity = tune()) %>%
   set_mode("classification") %>%
   set_engine("rpart")
 
 dec_tree_wf <- workflow() %>%
   add_recipe(sleep_recipe) %>%
-  add_model(dec_tree_spec %>% set_args(cost_complexity = tune())) 
+  add_model(dec_tree_spec) 
 
 # create parameter grid to tune hyper parameters
 dt_param_grid <- grid_regular(cost_complexity(range = c(-3, -1)), levels = 10)
 
-# fit the models to our folded data using
+# fit the models to our folded data
 dt_tune_res <- tune_grid(
   dec_tree_wf, 
   resamples = sleep_folds, 
   grid = dt_param_grid, 
-  metrics = metric_set(yardstick::roc_auc)
+  metrics = metric_set(roc_auc)
 )
 
-# find the `roc_auc` of best-performing pruned decision tree on the folds
-best_pruned_tree <- dplyr::arrange(collect_metrics(dt_tune_res), desc(mean))
-best_pruned_tree
-
-# select the decision tree with the best `roc_auc`
-dt_best_complexity <- select_best(dt_tune_res, metric = "roc_auc")
-
-# fit the model to the training set
-dt_final <- finalize_workflow(dec_tree_wf, dt_best_complexity)
-dt_final_fit <- fit(dt_final, data = sleep_train)
-
-save(dt_tune_res, dt_final_fit,
-     file = "/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Decision_Tree.rda")
+show_best(dt_tune_res, metric = "roc_auc", n = 3)
 ```
 
 ### Random Forest
@@ -576,16 +532,15 @@ For this model, we are tuning three hyperparameters including: \
 
 - `mtry`: number of predictors that will be sampled randomly during the creation of the models
 
-- `trees`: number of trees present in the random forest model
+- `trees`: number of trees in the forest. We fix this at 500, since more trees make the forest more stable rather than overfit, so it does not need tuning.
 
 - `min_n`: minimum number of observations required in a node for it to be considered for further splitting during tree growth
 
-```{r, eval = F}
+```{r}
 set.seed(7794)
 
-# setup model and workflow
-# tune mtry, trees, and min_n
-rand_forest_spec <- rand_forest(mtry = tune(), trees = tune(), min_n = tune()) %>%
+# setup model and workflow: 500 trees, tune mtry and min_n
+rand_forest_spec <- rand_forest(mtry = tune(), trees = 500, min_n = tune()) %>%
   set_engine("ranger", importance = "impurity") %>%
   set_mode("classification")
 
@@ -594,304 +549,222 @@ rand_forest_wf <- workflow() %>%
   add_model(rand_forest_spec)
 
 # create parameter grid to tune hyper parameters
-rf_param_grid <- grid_regular(mtry(range = c(2, 15)), trees(range = c(2, 10)), 
-                              min_n(range = c(2, 8)), levels = 8)
+rf_param_grid <- grid_regular(mtry(range = c(1, 10)), 
+                              min_n(range = c(2, 20)), levels = 5)
 
-################################## ROC AUC #################################
-
-# fit the models to folded data
-rf_tune_res_auc <- tune_grid(
+# fit the models to our folded data
+rf_tune_res <- tune_grid(
   rand_forest_wf, 
   resamples = sleep_folds, 
   grid = rf_param_grid, 
-  metrics = metric_set(yardstick::roc_auc)
+  metrics = metric_set(roc_auc)
 )
 
-# find the `roc_auc` of best-performing random forest tree on the folds
-best_rd_auc <- dplyr::arrange(collect_metrics(rf_tune_res_auc), desc(mean))
-head(best_rd_auc)
-
-# select the random forest with the best `roc_auc`
-best_rf_complexity_auc <- select_best(rf_tune_res_auc, metric = "roc_auc")
-
-# fit the model to the training set
-rf_final_auc <- finalize_workflow(rand_forest_wf, best_rf_complexity_auc)
-rf_final_fit_auc <- fit(rf_final_auc, data = sleep_train)
-
-
-############################### ACCURACY ####################################
-
-# fit the models to our folded data using
-rf_tune_res_accuracy <- tune_grid(
-  rand_forest_wf, 
-  resamples = sleep_folds, 
-  grid = rf_param_grid, 
-  metrics = metric_set(yardstick::accuracy)
-)
-
-# find the `accuracy` of best-performing random forest tree on the folds
-best_rd_accuracy <- dplyr::arrange(collect_metrics(rf_tune_res_accuracy), desc(mean))
-head(best_rd_accuracy)
-
-# select the random forest with the best `accuracy`
-best_rf_complexity_accuracy <- select_best(rf_tune_res_accuracy, metric = "accuracy")
-
-# fit the model to the training set
-rf_final_accuracy <- finalize_workflow(rand_forest_wf, best_rf_complexity_accuracy)
-rf_final_fit_accuracy <- fit(rf_final_accuracy, data = sleep_train)
-
-save(rf_tune_res_auc, rf_final_fit_auc, best_rd_auc,
-     rf_tune_res_accuracy, rf_final_fit_accuracy, best_rd_accuracy, 
-     file = "/Users/candis/Desktop/spring'24/pstat131/final_project/rda/Random_Forest.rda")
+show_best(rf_tune_res, metric = "roc_auc", n = 3)
 ```
 
-Little spoiler here! If we look at the plot below, our random forest model actually performed really well. The ROC AUC scores seem to vary quite and don't show a particular trend. However, we can see that the optimal node size was 5, present in the middle row, with 6 trees, and 11 randomly selected predictors. 
+The plot below shows how the cross-validated ROC AUC changes with the number of randomly selected predictors (`mtry`) and the minimum node size (`min_n`).
 
 ```{r}
-autoplot(rf_tune_res_auc)
+autoplot(rf_tune_res)
 ```
 
 ### K-Nearest Neighbor
 
 K-Nearest Neighbor (KNN) is a classification algorithm used to predict the category of a data point based on its proximity to other data points. It works by identifying the `k` closest points (or `neighbors`) in the dataset to a new, unknown data point, and then assigning the most common class among these neighbors to the new point. For example, if a new data point is surrounded by a majority of neighbors that are classified as a circle, KNN will likely classify this new point as a circle.
 
-```{r, eval = F}
+```{r}
 set.seed(7794)
 
 # setup model and workflow
-knn <- nearest_neighbor(neighbors = tune(),
-                        mode = "classification") %>% set_engine("kknn")
+knn <- nearest_neighbor(neighbors = tune()) %>% 
+  set_mode("classification") %>% 
+  set_engine("kknn")
 
 knn_wf <- workflow() %>% 
   add_model(knn) %>% 
   add_recipe(sleep_recipe)
 
 # create parameter grid to tune hyper parameters
-knn_grid <- grid_regular(neighbors(range = c(1,20)), levels = 10)
+knn_grid <- grid_regular(neighbors(range = c(1, 20)), levels = 10)
 
 # fit the models to our folded data
-knn_tune_res_auc <- tune_grid(
+knn_tune_res <- tune_grid(
   knn_wf,
   resamples = sleep_folds,
   grid = knn_grid,
-  metrics = metric_set(yardstick::roc_auc)
+  metrics = metric_set(roc_auc)
 )
 
-# find the `roc_auc` of best-performing random forest tree on the folds
-best_knn_auc <- dplyr::arrange(collect_metrics(knn_tune_res_auc), desc(mean))
-head(best_knn_auc)
-
-# select the random forest with the best `roc_auc`
-best_knn_complexity_auc <- select_best(knn_tune_res_auc, metric = "roc_auc")
-
-# fit the model to the training set
-knn_final_auc <- finalize_workflow(knn_wf, best_knn_complexity_auc)
-knn_final_fit_auc <- fit(knn_final_auc, data = sleep_train)
-
-save(knn_tune_res_auc, knn_final_fit_auc, best_knn_auc,
-     file = "/Users/candis/Desktop/spring'24/pstat131/final_project/rda/K-Nearest-Neighbor.rda")
+show_best(knn_tune_res, metric = "roc_auc", n = 3)
 ```
 
-In the plot below, we notice that our ROC AUC value peaks at round k = 3 and begins to slowly decrease as the number of nearest neighbors increase.
+The plot below shows how the cross-validated ROC AUC changes with the number of neighbors, k.
 
 ```{r}
-autoplot(knn_tune_res_auc)
+autoplot(knn_tune_res)
 ```
 
-To summarize the highest ROC AUC values, we will create a table showing the estimated final ROC AUC value for each fitted model.
+## Comparing the Models
+
+To pick the best model, we compare each model's **average ROC AUC across the 10 cross-validation folds**. Each fold's score comes from data that model did not train on, so this is a fair comparison. (In my 2024 version I compared the models on the training data itself, which rewards models that simply memorize it, like random forest and k-nearest neighbors.)
 
 ```{r}
-log_reg_auc <- augment(log_fit, new_data = sleep_train) %>%
-  roc_auc(class, .pred_0) %>%
-  dplyr::select(.estimate)
-
-lda_auc <- augment(lda_fit, new_data = sleep_train) %>%
-  roc_auc(class, .pred_0) %>%
-  dplyr::select(.estimate)
-
-lasso_auc <- augment(lasso_final_fit, new_data = sleep_train) %>%
-  roc_auc(class, .pred_0) %>%
-  dplyr::select(.estimate)
-
-decision_tree_auc <- augment(dt_final_fit, new_data = sleep_train) %>%
-  roc_auc(class, .pred_0) %>%
-  dplyr::select(.estimate)
-
-random_forest_auc <- augment(rf_final_fit_auc, new_data = sleep_train) %>%
-  roc_auc(class, .pred_0) %>%
-  dplyr::select(.estimate)
-
-knn_auc <- augment(knn_final_fit_auc, new_data = sleep_train) %>%
-  roc_auc(class, .pred_0) %>%
-  dplyr::select(.estimate)
-
-roc_aucs <- c(log_reg_auc$.estimate,
-              lda_auc$.estimate,
-              lasso_auc$.estimate,
-              decision_tree_auc$.estimate,
-              random_forest_auc$.estimate,
-              knn_auc$.estimate)
-
-model_names <- c("Logistic Regression",
-                 "LDA",
-                 "Lasso",
-                 "Decision Tree",
-                 "Random Forest",
-                 "K-Nearest Neighbor")
+cv_results <- bind_rows(
+  collect_metrics(log_kfold_fit) %>% filter(.metric == "roc_auc") %>% mutate(Model = "Logistic Regression"),
+  collect_metrics(lda_kfold_fit) %>% filter(.metric == "roc_auc") %>% mutate(Model = "LDA"),
+  show_best(lasso_tune_res, metric = "roc_auc", n = 1) %>% mutate(Model = "Lasso"),
+  show_best(dt_tune_res, metric = "roc_auc", n = 1) %>% mutate(Model = "Decision Tree"),
+  show_best(rf_tune_res, metric = "roc_auc", n = 1) %>% mutate(Model = "Random Forest"),
+  show_best(knn_tune_res, metric = "roc_auc", n = 1) %>% mutate(Model = "K-Nearest Neighbor")
+) %>%
+  transmute(Model, ROC_AUC = round(mean, 3), Std_Error = round(std_err, 3)) %>%
+  arrange(desc(ROC_AUC))
+cv_results
 ```
 
 ```{r}
-sleep_results <- tibble(Model = model_names,
-                             ROC_AUC = roc_aucs)
-
-sleep_results <- sleep_results %>% 
-  dplyr::arrange(-roc_aucs)
-
-sleep_results
-```
-
-I also created a dot plot to help visualize these results, which you can see below.
-
-```{r}
-dot_plot <- ggplot(sleep_results, aes(x = Model, y = ROC_AUC)) +
-  geom_point(col = "#D8BFD8", size=10, alpha = 0.6) + 
-  geom_segment(aes(x = Model, 
-                   xend = Model, 
-                   y=min(ROC_AUC), 
-                   yend = max(ROC_AUC)), 
-               linetype = "dashed", 
-               linewidth=0.5) + 
-  labs(title = "Performance of Our Models") + 
-  theme_minimal() +
+ggplot(cv_results, aes(x = reorder(Model, ROC_AUC), y = ROC_AUC)) +
+  geom_pointrange(aes(ymin = ROC_AUC - Std_Error, ymax = ROC_AUC + Std_Error),
+                  col = "#8E6C8A", size = 0.8) +
+  labs(title = "Cross-Validated ROC AUC by Model (mean +/- 1 standard error)",
+       x = NULL, y = "ROC AUC") +
   coord_flip()
-dot_plot
 ```
 
-It looks like the Random Forest model came out on top with a ROC AUC score of 0.9845721. The K-Nearest Neighbor model wasn’t far behind, scoring 0.9623633. Since these results are just from the training data, our next step is to test these models on the testing data we haven't used yet. We'll be moving forward with our Random Forest model for this next section.
+```{r, include = FALSE}
+best_model <- cv_results$Model[1]
+runner_up <- cv_results$Model[2]
+gap <- cv_results$ROC_AUC[1] - cv_results$ROC_AUC[2]
+```
 
+The best model on the folds is **`r best_model`** (ROC AUC `r cv_results$ROC_AUC[1]`), followed by `r runner_up` (`r cv_results$ROC_AUC[2]`). The gap between them is `r round(gap, 3)`, while each estimate has a standard error of about `r round(mean(cv_results$Std_Error), 3)`, so several models perform about the same. With only `r nrow(sleep_train)` training rows, I would not read too much into small differences.
 
 # Our Best Model's Results
 
-### The Best Model …
-is Random Forest Model 230! This model performed the best overall. Below, you can find the model’s output, scores, and the parameters associated with it.
+We now take the best random forest settings, refit the model on the whole training set, and evaluate it **once** on the test set it has never seen.
 
 ```{r}
-# fitting best random forest model to the testing data
-show_best(rf_tune_res_auc, metric = "roc_auc") %>%
-  dplyr::select(-.estimator, .config) %>%
-  dplyr::slice(1)
+best_rf_params <- select_best(rf_tune_res, metric = "roc_auc")
+rf_final_wf <- finalize_workflow(rand_forest_wf, best_rf_params)
+best_rf_params
+
+rf_last_fit <- last_fit(rf_final_wf, sleep_split, 
+                        metrics = metric_set(roc_auc, accuracy))
+test_metrics <- collect_metrics(rf_last_fit)
+test_metrics
 ```
-Now that we have our best model, we can apply it to our testing data to evaluate its performance in predicting sleep disorders. Finally, for the moment we've all been waiting for...
 
-```{r}
-# showing ROC curve of testing data
-rf_roc_auc <- augment(rf_final_fit_auc, new_data = sleep_test, type = 'prob') %>%
-  roc_auc(class, .pred_0) %>%
-  dplyr::select(.estimate)
-rf_roc_auc
+```{r, include = FALSE}
+test_auc <- test_metrics$.estimate[test_metrics$.metric == "roc_auc"]
+test_acc <- test_metrics$.estimate[test_metrics$.metric == "accuracy"]
+baseline <- max(prop.table(table(sleep_test$class)))
 ```
-Guess what? Our final ROC AUC score on the testing data is an impressive 0.9505828! This means our model performed extremely well and can effectively distinguish between individuals with or without a sleep disorder.
 
-### ROC AUC Curve
+On the `r nrow(sleep_test)` test people, the random forest reaches a **ROC AUC of `r round(test_auc, 3)`** and an **accuracy of `r round(100 * test_acc, 1)`%**. For comparison, always guessing the more common answer ("no sleep disorder") would be right `r round(100 * baseline, 1)`% of the time.
 
-The ROC curve is a visual tool for checking out how well our model is doing. Ideally, we want the curve to rise sharply toward the top left corner. This means we have a high true positive rate and a low false positive rate. Imagine aiming for a shape that looks like the Greek letter Gamma ($Γ$) – the closer it gets to that shape, the better our model is at predicting sleep disorders. Looking at the curve below, it’s clear our model does a great job resembling that shape, so we did a great job training it well.
+### How Stable Is This Result?
+
+A test set of only `r nrow(sleep_test)` people is small, so the score can swing a lot depending on which people happen to land in it. To check, I repeat the whole split 20 times with different random seeds, refit the same random forest settings on each training set, and score it on each test set.
 
 ```{r}
-augment(rf_final_fit_auc, new_data = sleep_test) %>%
+repeat_results <- map_dfr(1:20, function(seed) {
+  set.seed(seed)
+  split_i <- initial_split(sleep_clean, prop = 0.75, strata = "class")
+  fit_i <- last_fit(rf_final_wf, split_i, metrics = metric_set(roc_auc, accuracy))
+  collect_metrics(fit_i) %>% dplyr::select(.metric, .estimate) %>% mutate(seed = seed)
+})
+
+repeat_summary <- repeat_results %>%
+  group_by(.metric) %>%
+  summarize(mean = mean(.estimate), sd = sd(.estimate),
+            min = min(.estimate), max = max(.estimate))
+repeat_summary
+```
+
+```{r, include = FALSE}
+rep_auc <- repeat_summary %>% filter(.metric == "roc_auc")
+rep_acc <- repeat_summary %>% filter(.metric == "accuracy")
+```
+
+```{r}
+repeat_results %>%
+  filter(.metric == "roc_auc") %>%
+  ggplot(aes(x = .estimate)) +
+  geom_histogram(binwidth = 0.025, fill = "#D8BFD8", color = "white") +
+  geom_vline(xintercept = test_auc, linetype = "dashed") +
+  labs(x = "Test ROC AUC", y = "Number of splits",
+       title = "Test ROC AUC Across 20 Random Splits (dashed line: our original split)")
+```
+
+Across 20 splits, the test ROC AUC averages **`r round(rep_auc$mean, 3)`** (ranging from `r round(rep_auc$min, 2)` to `r round(rep_auc$max, 2)`), and accuracy averages **`r round(100 * rep_acc$mean, 1)`%**. Our single split gave `r round(test_auc, 3)`, so `r if (test_auc < rep_auc$mean - rep_auc$sd) "it was an unusually unlucky split" else if (test_auc > rep_auc$mean + rep_auc$sd) "it was an unusually lucky split" else "it was a fairly typical split"`. This is the main takeaway about performance: the model does better than guessing, but with this little data, any single test score is uncertain by several points.
+
+### ROC Curve
+
+The ROC curve shows the trade-off between catching people who have a sleep disorder (true positive rate) and wrongly flagging people who don't (false positive rate). The closer the curve hugs the top-left corner, the better.
+
+```{r}
+collect_predictions(rf_last_fit) %>%
   roc_curve(class, .pred_0) %>%
   autoplot()
 ```
 
+### Confusion Matrix
+
+```{r}
+collect_predictions(rf_last_fit) %>%
+  conf_mat(truth = class, estimate = .pred_class) %>%
+  autoplot(type = "heatmap")
+```
 
 ## Variable Importance
 
-No surprise here—being overweight, having high blood pressure, and heart rate, as well as how long you sleep, are the major factors when it comes to determining if someone might have a sleep disorder, as we predicted during our EDA section earlier. According to our variable importance chart, these factors really stand out in predicting sleep disorders.
+Which predictors does the random forest lean on most? The chart below uses the forest's impurity-based importance: how much each predictor improves the splits across all trees.
 
 ```{r}
-# finding most important variables
-rf_final_fit_auc %>%
-  extract_fit_engine() %>%
-  vip(aesthetics = list(fill = "#E5D3B3", color = "gray"), num_features= 14) 
+rf_importance <- extract_fit_engine(rf_last_fit)$variable.importance
+tibble(variable = names(rf_importance), importance = rf_importance) %>%
+  slice_max(importance, n = 10) %>%
+  ggplot(aes(x = reorder(variable, importance), y = importance)) +
+  geom_col(fill = "#D8BFD8") +
+  coord_flip() +
+  labs(x = NULL, y = "Importance (impurity)", title = "Top 10 Predictors in the Random Forest")
 ```
 
-## Putting Model to Use!
+These match what we saw in the EDA. Keep in mind that this dataset is synthetic, so these are patterns in the simulated data, not evidence about what causes sleep disorders in real people.
 
-Finally! Let’s see how well our model can predict if someone has a sleep disorder or not. I’ve pulled data from two random people in our dataset—one using a sleep disorder present and the other not present. Now, we’ll check if our model can correctly identify who has the sleep disorder and who doesn’t.
+## Putting the Model to Use
 
-### Individual Without Sleeping Disorder
-```{r}
-no_test_example <- data.frame(
-  gender = "Male",
-  age = 28,
-  occupation = "Doctor",
-  sleep_duration = 6.2,
-  quality_of_sleep = 6,
-  physical_activity_level = 60,
-  stress_level = 8,
-  bmi_category = "Normal",
-  heart_rate = 75,
-  daily_steps = 10000,
-  bp_category = "Hypertension Stage 1"
-)
-
-predict(rf_final_fit_auc, no_test_example, type = "class")
-```
-Since we defined 0 as someone without a sleep disorder, our model tested this perfectly.
-
-### Individual With Sleeping Disorder
-```{r}
-yes_test_example <- data.frame(
-  gender = "Female",
-  age = 30,
-  occupation = "Nurse",
-  sleep_duration = 6.4,
-  quality_of_sleep = 5,
-  physical_activity_level = 35,
-  stress_level = 7,
-  bmi_category = "Normal",
-  heart_rate = 78,
-  daily_steps = 4100,
-  bp_category = "Hypertension Stage 1"
-)
-
-predict(rf_final_fit_auc, yes_test_example, type = "class")
-```
-Similarly, we defined 1 as someone with a sleep disorder, thus our model tested this flawlessly.
-
-
-### Model Accuracy
-
-Success! Here we can see our Random Forest model predicted sleep disorders correctly in our testing data with about 91.5% accuracy.
+Let's look at two people from the **test set**, so the model has never seen them: one without a sleep disorder and one with.
 
 ```{r}
-# Assuming binary classification with `.pred_0` as the probability for class '1'
-# Convert probabilities to class labels (assuming a threshold of 0.5)
-predictions <- augment(rf_final_fit_accuracy, 
-                       new_data = sleep_test, # Augment to get predictions
-                       type = 'prob') %>%
-  mutate(.pred_class = if_else(.pred_0 > 0.5, "0", "1")) %>%
-  mutate(.pred_class = factor(.pred_class))
-
-# Calculate accuracy
-accuracy <- yardstick::accuracy(predictions, 
-                                truth = class, 
-                                estimate = .pred_class) %>%
-  dplyr::select(.estimate)
-
-accuracy
+test_preds <- collect_predictions(rf_last_fit) %>%
+  bind_cols(sleep_test %>% dplyr::select(gender, age, occupation, sleep_duration, 
+                                         stress_level, bmi_category, bp_category))
+examples <- bind_rows(
+  test_preds %>% filter(class == "0") %>% slice(1),
+  test_preds %>% filter(class == "1") %>% slice(1)
+) %>%
+  transmute(actual = if_else(class == "1", "Sleep disorder", "No sleep disorder"),
+            predicted_chance_of_disorder = round(.pred_1, 2),
+            gender, age, occupation, sleep_duration, stress_level, bmi_category, bp_category)
+examples
 ```
+
+For each person, the model gives a probability of having a sleep disorder, and we predict "yes" when that probability is above 0.5.
 
 # Wrapping It Up
 
-The star of our show turned out to be the Random Forest model. Boasting an impressive ROC AUC score of 0.9846 during training and 0.9506 on the testing data, it clearly demonstrated its ability for distinguishing between those with and without sleep disorders. It wasn't just guessing; it was almost like it had been up all night studying sleep patterns! Not far off was the K-Nearest Neighbor model, with a respectable ROC AUC of 0.9624. On the other hand, models like Logistic Regression and Linear Discriminant Analysis, while solid contenders, didn't quite capture the complexity of our dataset as effectively. They are like the well-meaning advice of a friend who says, "Just try counting sheep," when what you really need is a comprehensive sleep study on you sleeping habits.
+After removing `r n_before - n_after` duplicate rows, the **`r best_model`** came out on top in cross-validation, with several other models close behind. Across 20 random train/test splits, it averaged a test ROC AUC of `r round(rep_auc$mean, 3)` and `r round(100 * rep_acc$mean, 1)`% accuracy, compared with roughly `r round(100 * baseline)`% from always guessing "no disorder."
 
-So, where do we go from here? While our Random Forest model is currently sitting at the top, there's always room for improvement. For example, expanding the dataset to include more diverse populations and additional health metrics could refine our model’s accuracy. Another intriguing avenue is incorporating time-series data. After having taken PSTAT 174 this quarter I think capturing the flow of daily habits and their impacts on sleep over weeks or months can offering a dynamic perspective that our current approach doesn't cover. Finally, incorporating real-world application by developing user-friendly apps or tools that leverage our model could also empower individuals to take charge of their sleep health proactively.
+The most important lesson from revisiting this project in 2026 was about evaluation, not about any one model. In my original version, about two-thirds of the rows were duplicates. Copies of the same people landed in both the training and testing sets, so the model was partly being graded on people it had already seen, and the reported results (ROC AUC 0.95, accuracy 91.5%) were too optimistic. I also originally compared models on their training data and tuned a "random forest" with only 2 to 10 trees. Fixing these gives lower but honest numbers.
 
-In conclusion, I can say that doing this project has been as enlightening as a good night’s rest. It has provided me with not only an amazing opportunity to build my experience and skills in machine learning, but also deepened my passion for integrating technology with health-related solutions.
+So, where do we go from here? The biggest limitation is the data itself: it is synthetic and small, so the next step would be a real, larger dataset with more diverse populations and additional health measures. Another intriguing avenue is incorporating time-series data. After taking PSTAT 174, I think capturing daily habits and their effects on sleep over weeks or months could offer a dynamic perspective that this approach doesn't cover.
+
+In conclusion, doing this project has been as enlightening as a good night's rest. It gave me hands-on experience with the full machine learning workflow and deepened my interest in combining data science with health.
 \
 \
-
 
 <center>
-![](/Users/candis/Desktop/spring'24/pstat131/final_project/meme3.jpg){ width=400px }
+![](images/meme3.jpg){ width=400px }
 </center>
