@@ -3890,6 +3890,111 @@ with.</p>
 disorder, and we predict “yes” when that probability is above 0.5.</p>
 </div>
 </div>
+<div id="can-we-do-better" class="section level1">
+<h1>Can We Do Better?</h1>
+<p><em>This section was added in 2026.</em> Before trying more complex
+models, it helps to ask how good <em>any</em> model could possibly be on
+this data.</p>
+<div id="the-best-possible-accuracy" class="section level2">
+<h2>The Best Possible Accuracy</h2>
+<p>Some people in the data have exactly the same measurements (gender,
+age, occupation, sleep, stress, activity, BMI, blood pressure, heart
+rate and steps) but a different diagnosis. No model can tell those
+people apart, so it has to get at least one of them wrong.</p>
+<div class="sourceCode" id="cb55"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb55-1"><a href="#cb55-1" tabindex="-1"></a>predictor_cols <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;gender&quot;</span>, <span class="st">&quot;age&quot;</span>, <span class="st">&quot;occupation&quot;</span>, <span class="st">&quot;sleep_duration&quot;</span>, <span class="st">&quot;quality_of_sleep&quot;</span>,</span>
+<span id="cb55-2"><a href="#cb55-2" tabindex="-1"></a>                    <span class="st">&quot;physical_activity_level&quot;</span>, <span class="st">&quot;stress_level&quot;</span>, <span class="st">&quot;bmi_category&quot;</span>,</span>
+<span id="cb55-3"><a href="#cb55-3" tabindex="-1"></a>                    <span class="st">&quot;systolic_bp&quot;</span>, <span class="st">&quot;diastolic_bp&quot;</span>, <span class="st">&quot;heart_rate&quot;</span>, <span class="st">&quot;daily_steps&quot;</span>)</span>
+<span id="cb55-4"><a href="#cb55-4" tabindex="-1"></a>profile <span class="ot">&lt;-</span> <span class="fu">do.call</span>(paste, sleep_clean[, predictor_cols])</span>
+<span id="cb55-5"><a href="#cb55-5" tabindex="-1"></a></span>
+<span id="cb55-6"><a href="#cb55-6" tabindex="-1"></a>n_conflicts <span class="ot">&lt;-</span> <span class="fu">sum</span>(<span class="fu">tapply</span>(sleep_clean<span class="sc">$</span>class, profile, <span class="cf">function</span>(v) <span class="fu">n_distinct</span>(v) <span class="sc">&gt;</span> <span class="dv">1</span>))</span>
+<span id="cb55-7"><a href="#cb55-7" tabindex="-1"></a><span class="co"># best possible: for each identical profile, predict its most common label</span></span>
+<span id="cb55-8"><a href="#cb55-8" tabindex="-1"></a>ceiling_acc <span class="ot">&lt;-</span> <span class="fu">sum</span>(<span class="fu">tapply</span>(sleep_clean<span class="sc">$</span>class, profile, <span class="cf">function</span>(v) <span class="fu">max</span>(<span class="fu">table</span>(v)))) <span class="sc">/</span> <span class="fu">nrow</span>(sleep_clean)</span>
+<span id="cb55-9"><a href="#cb55-9" tabindex="-1"></a><span class="fu">c</span>(<span class="at">profiles_with_conflicting_labels =</span> n_conflicts,</span>
+<span id="cb55-10"><a href="#cb55-10" tabindex="-1"></a>  <span class="at">best_possible_accuracy =</span> <span class="fu">round</span>(ceiling_acc, <span class="dv">3</span>))</span></code></pre></div>
+<pre><code>## profiles_with_conflicting_labels           best_possible_accuracy 
+##                           17.000                            0.871</code></pre>
+<p>17 measurement profiles appear with conflicting labels, so even a
+perfect model could be right at most <strong>87.1%</strong> of the time.
+That’s a ceiling set by the data, not by the choice of model.</p>
+</div>
+<div id="trying-simpler-changes" class="section level2">
+<h2>Trying Simpler Changes</h2>
+<p>To compare a few ideas fairly, I use 10-fold cross-validation
+repeated 5 times on all 132 unique rows. This is a separate, exploratory
+check: it uses more data per fold than the original 75/25 split, so its
+numbers run a bit higher than the test results above. The ideas:</p>
+<ul>
+<li><strong>Blood pressure as numbers.</strong> Grouping blood pressure
+into categories throws away information, so try the actual systolic and
+diastolic values instead.</li>
+<li><strong>Drop occupation.</strong> It has many levels with few people
+each, which adds noise.</li>
+<li><strong>A simple model with 5 predictors.</strong> BMI category,
+systolic and diastolic blood pressure, sleep duration and age, the
+strongest signals from the EDA and variable importance.</li>
+</ul>
+<div class="sourceCode" id="cb57"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb57-1"><a href="#cb57-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">7794</span>)</span>
+<span id="cb57-2"><a href="#cb57-2" tabindex="-1"></a>cv_repeated <span class="ot">&lt;-</span> <span class="fu">vfold_cv</span>(sleep_clean, <span class="at">v =</span> <span class="dv">10</span>, <span class="at">repeats =</span> <span class="dv">5</span>, <span class="at">strata =</span> class)</span>
+<span id="cb57-3"><a href="#cb57-3" tabindex="-1"></a></span>
+<span id="cb57-4"><a href="#cb57-4" tabindex="-1"></a>make_recipe <span class="ot">&lt;-</span> <span class="cf">function</span>(formula) {</span>
+<span id="cb57-5"><a href="#cb57-5" tabindex="-1"></a>  <span class="fu">recipe</span>(formula, <span class="at">data =</span> sleep_clean) <span class="sc">%&gt;%</span></span>
+<span id="cb57-6"><a href="#cb57-6" tabindex="-1"></a>    <span class="fu">step_dummy</span>(<span class="fu">all_nominal_predictors</span>()) <span class="sc">%&gt;%</span></span>
+<span id="cb57-7"><a href="#cb57-7" tabindex="-1"></a>    <span class="fu">step_nzv</span>(<span class="fu">all_predictors</span>()) <span class="sc">%&gt;%</span></span>
+<span id="cb57-8"><a href="#cb57-8" tabindex="-1"></a>    <span class="fu">step_normalize</span>(<span class="fu">all_predictors</span>())</span>
+<span id="cb57-9"><a href="#cb57-9" tabindex="-1"></a>}</span>
+<span id="cb57-10"><a href="#cb57-10" tabindex="-1"></a></span>
+<span id="cb57-11"><a href="#cb57-11" tabindex="-1"></a>f_bp_category <span class="ot">&lt;-</span> class <span class="sc">~</span> gender <span class="sc">+</span> age <span class="sc">+</span> occupation <span class="sc">+</span> sleep_duration <span class="sc">+</span> physical_activity_level <span class="sc">+</span></span>
+<span id="cb57-12"><a href="#cb57-12" tabindex="-1"></a>  stress_level <span class="sc">+</span> quality_of_sleep <span class="sc">+</span> bmi_category <span class="sc">+</span> bp_category <span class="sc">+</span> heart_rate <span class="sc">+</span> daily_steps</span>
+<span id="cb57-13"><a href="#cb57-13" tabindex="-1"></a>f_bp_numbers <span class="ot">&lt;-</span> class <span class="sc">~</span> gender <span class="sc">+</span> age <span class="sc">+</span> occupation <span class="sc">+</span> sleep_duration <span class="sc">+</span> physical_activity_level <span class="sc">+</span></span>
+<span id="cb57-14"><a href="#cb57-14" tabindex="-1"></a>  stress_level <span class="sc">+</span> quality_of_sleep <span class="sc">+</span> bmi_category <span class="sc">+</span> systolic_bp <span class="sc">+</span> diastolic_bp <span class="sc">+</span> heart_rate <span class="sc">+</span> daily_steps</span>
+<span id="cb57-15"><a href="#cb57-15" tabindex="-1"></a>f_no_occupation <span class="ot">&lt;-</span> class <span class="sc">~</span> gender <span class="sc">+</span> age <span class="sc">+</span> sleep_duration <span class="sc">+</span> physical_activity_level <span class="sc">+</span></span>
+<span id="cb57-16"><a href="#cb57-16" tabindex="-1"></a>  stress_level <span class="sc">+</span> quality_of_sleep <span class="sc">+</span> bmi_category <span class="sc">+</span> systolic_bp <span class="sc">+</span> diastolic_bp <span class="sc">+</span> heart_rate <span class="sc">+</span> daily_steps</span>
+<span id="cb57-17"><a href="#cb57-17" tabindex="-1"></a>f_five <span class="ot">&lt;-</span> class <span class="sc">~</span> bmi_category <span class="sc">+</span> systolic_bp <span class="sc">+</span> diastolic_bp <span class="sc">+</span> sleep_duration <span class="sc">+</span> age</span>
+<span id="cb57-18"><a href="#cb57-18" tabindex="-1"></a></span>
+<span id="cb57-19"><a href="#cb57-19" tabindex="-1"></a>rf_500 <span class="ot">&lt;-</span> <span class="fu">rand_forest</span>(<span class="at">trees =</span> <span class="dv">500</span>) <span class="sc">%&gt;%</span> <span class="fu">set_engine</span>(<span class="st">&quot;ranger&quot;</span>) <span class="sc">%&gt;%</span> <span class="fu">set_mode</span>(<span class="st">&quot;classification&quot;</span>)</span>
+<span id="cb57-20"><a href="#cb57-20" tabindex="-1"></a>log_glm <span class="ot">&lt;-</span> <span class="fu">logistic_reg</span>() <span class="sc">%&gt;%</span> <span class="fu">set_engine</span>(<span class="st">&quot;glm&quot;</span>)</span>
+<span id="cb57-21"><a href="#cb57-21" tabindex="-1"></a></span>
+<span id="cb57-22"><a href="#cb57-22" tabindex="-1"></a>candidates <span class="ot">&lt;-</span> <span class="fu">list</span>(</span>
+<span id="cb57-23"><a href="#cb57-23" tabindex="-1"></a>  <span class="st">&quot;Random forest, BP as category&quot;</span>     <span class="ot">=</span> <span class="fu">list</span>(rf_500, f_bp_category),</span>
+<span id="cb57-24"><a href="#cb57-24" tabindex="-1"></a>  <span class="st">&quot;Random forest, BP as numbers&quot;</span>      <span class="ot">=</span> <span class="fu">list</span>(rf_500, f_bp_numbers),</span>
+<span id="cb57-25"><a href="#cb57-25" tabindex="-1"></a>  <span class="st">&quot;Random forest, BP numbers, no occupation&quot;</span> <span class="ot">=</span> <span class="fu">list</span>(rf_500, f_no_occupation),</span>
+<span id="cb57-26"><a href="#cb57-26" tabindex="-1"></a>  <span class="st">&quot;Logistic regression, 5 predictors&quot;</span> <span class="ot">=</span> <span class="fu">list</span>(log_glm, f_five)</span>
+<span id="cb57-27"><a href="#cb57-27" tabindex="-1"></a>)</span>
+<span id="cb57-28"><a href="#cb57-28" tabindex="-1"></a></span>
+<span id="cb57-29"><a href="#cb57-29" tabindex="-1"></a>comparison <span class="ot">&lt;-</span> <span class="fu">imap_dfr</span>(candidates, <span class="cf">function</span>(spec, name) {</span>
+<span id="cb57-30"><a href="#cb57-30" tabindex="-1"></a>  wf <span class="ot">&lt;-</span> <span class="fu">workflow</span>() <span class="sc">%&gt;%</span> <span class="fu">add_model</span>(spec[[<span class="dv">1</span>]]) <span class="sc">%&gt;%</span> <span class="fu">add_recipe</span>(<span class="fu">make_recipe</span>(spec[[<span class="dv">2</span>]]))</span>
+<span id="cb57-31"><a href="#cb57-31" tabindex="-1"></a>  <span class="fu">fit_resamples</span>(wf, cv_repeated, <span class="at">metrics =</span> <span class="fu">metric_set</span>(roc_auc, accuracy)) <span class="sc">%&gt;%</span></span>
+<span id="cb57-32"><a href="#cb57-32" tabindex="-1"></a>    <span class="fu">collect_metrics</span>() <span class="sc">%&gt;%</span></span>
+<span id="cb57-33"><a href="#cb57-33" tabindex="-1"></a>    <span class="fu">mutate</span>(<span class="at">Model =</span> name)</span>
+<span id="cb57-34"><a href="#cb57-34" tabindex="-1"></a>}) <span class="sc">%&gt;%</span></span>
+<span id="cb57-35"><a href="#cb57-35" tabindex="-1"></a>  dplyr<span class="sc">::</span><span class="fu">select</span>(Model, .metric, mean, std_err) <span class="sc">%&gt;%</span></span>
+<span id="cb57-36"><a href="#cb57-36" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> .metric, <span class="at">values_from =</span> <span class="fu">c</span>(mean, std_err)) <span class="sc">%&gt;%</span></span>
+<span id="cb57-37"><a href="#cb57-37" tabindex="-1"></a>  <span class="fu">transmute</span>(Model,</span>
+<span id="cb57-38"><a href="#cb57-38" tabindex="-1"></a>            <span class="at">ROC_AUC =</span> <span class="fu">round</span>(mean_roc_auc, <span class="dv">3</span>), <span class="at">AUC_SE =</span> <span class="fu">round</span>(std_err_roc_auc, <span class="dv">3</span>),</span>
+<span id="cb57-39"><a href="#cb57-39" tabindex="-1"></a>            <span class="at">Accuracy =</span> <span class="fu">round</span>(mean_accuracy, <span class="dv">3</span>))</span>
+<span id="cb57-40"><a href="#cb57-40" tabindex="-1"></a>comparison</span></code></pre></div>
+<div data-pagedtable="false">
+<script data-pagedtable-source type="application/json">
+{"columns":[{"label":["Model"],"name":[1],"type":["chr"],"align":["left"]},{"label":["ROC_AUC"],"name":[2],"type":["dbl"],"align":["right"]},{"label":["AUC_SE"],"name":[3],"type":["dbl"],"align":["right"]},{"label":["Accuracy"],"name":[4],"type":["dbl"],"align":["right"]}],"data":[{"1":"Random forest, BP as category","2":"0.791","3":"0.018","4":"0.835"},{"1":"Random forest, BP as numbers","2":"0.832","3":"0.016","4":"0.832"},{"1":"Random forest, BP numbers, no occupation","2":"0.836","3":"0.016","4":"0.841"},{"1":"Logistic regression, 5 predictors","2":"0.842","3":"0.016","4":"0.805"}],"options":{"columns":{"min":{},"max":[10]},"rows":{"min":[10],"max":[10]},"pages":{}}}
+  </script>
+</div>
+<p>Three things stand out:</p>
+<ol style="list-style-type: decimal">
+<li><strong>Accuracy is already close to the ceiling.</strong> The best
+version reaches 84.1% accuracy, against a maximum possible 87.1%. More
+complex models can’t fix labels that contradict each other.</li>
+<li><strong>Using blood pressure as numbers helps.</strong> ROC AUC
+moves from 0.791 to 0.832. Grouping blood pressure into categories made
+the model’s job harder.</li>
+<li><strong>A simple model does just as well.</strong> A logistic
+regression with only 5 predictors reaches a ROC AUC of 0.842, about the
+same as the random forest. It is also much easier to explain, which
+matters for anything health-related.</li>
+</ol>
+<p>So the most useful improvements here were in how the data is
+represented, not in using a fancier model.</p>
+</div>
+</div>
 <div id="wrapping-it-up" class="section level1">
 <h1>Wrapping It Up</h1>
 <p>After removing 242 duplicate rows, the <strong>Random Forest</strong>
@@ -3904,7 +4009,11 @@ in both the training and testing sets, so the model was partly being
 graded on people it had already seen, and the reported results (ROC AUC
 0.95, accuracy 91.5%) were too optimistic. I also originally compared
 models on their training data and tuned a “random forest” with only 2 to
-10 trees. Fixing these gives lower but honest numbers.</p>
+10 trees. Fixing these gives lower but honest numbers. And because some
+identical profiles have different diagnoses, no model could exceed about
+87% accuracy on this data. The models are already close to that limit,
+and a simple 5-predictor logistic regression performs about as well as
+the random forest.</p>
 <p>So, where do we go from here? The biggest limitation is the data
 itself: it is synthetic and small, so the next step would be a real,
 larger dataset with more diverse populations and additional health

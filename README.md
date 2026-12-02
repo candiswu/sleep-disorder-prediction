@@ -43,6 +43,23 @@ results are a demonstration of a modeling workflow, not medical findings.
 Random forest and k-nearest neighbors were essentially tied in
 cross-validation (0.87 vs. 0.86), within one standard error.
 
+### Can it do better?
+
+17 people in the data have identical measurements but different diagnoses,
+so **no model can exceed 87.1% accuracy** on this data. A comparison with
+10-fold cross-validation repeated 5 times shows:
+
+| Version | ROC AUC | Accuracy |
+|---|---|---|
+| Random forest, blood pressure as categories | 0.79 | 84% |
+| Random forest, blood pressure as numbers | 0.83 | 84% |
+| Logistic regression, only 5 predictors | 0.84 | 82% |
+| Best possible (data limit) | — | 87.1% |
+
+Accuracy is already near the limit. The useful improvement was keeping blood
+pressure numeric, and a simple 5-predictor logistic regression matches the
+random forest while being much easier to explain.
+
 ## One analytical choice
 
 Removing duplicates before splitting. With duplicates kept, most test rows
@@ -80,6 +97,8 @@ since then:
   and made the "lasso" a true lasso.
 - Evaluated with `last_fit()` on the test set and added a 20-split stability
   check and a confusion matrix.
+- Added a "Can We Do Better?" section: the accuracy ceiling set by
+  conflicting labels, numeric blood pressure, and a simpler model.
 - Replaced example predictions from the training data with people from the
   test set.
 - Noted that the data is synthetic, fixed file paths so the report runs

@@ -753,11 +753,100 @@ examples
 
 For each person, the model gives a probability of having a sleep disorder, and we predict "yes" when that probability is above 0.5.
 
+# Can We Do Better?
+
+*This section was added in 2026.* Before trying more complex models, it helps to ask how good *any* model could possibly be on this data.
+
+## The Best Possible Accuracy
+
+Some people in the data have exactly the same measurements (gender, age, occupation, sleep, stress, activity, BMI, blood pressure, heart rate and steps) but a different diagnosis. No model can tell those people apart, so it has to get at least one of them wrong.
+
+```{r}
+predictor_cols <- c("gender", "age", "occupation", "sleep_duration", "quality_of_sleep",
+                    "physical_activity_level", "stress_level", "bmi_category",
+                    "systolic_bp", "diastolic_bp", "heart_rate", "daily_steps")
+profile <- do.call(paste, sleep_clean[, predictor_cols])
+
+n_conflicts <- sum(tapply(sleep_clean$class, profile, function(v) n_distinct(v) > 1))
+# best possible: for each identical profile, predict its most common label
+ceiling_acc <- sum(tapply(sleep_clean$class, profile, function(v) max(table(v)))) / nrow(sleep_clean)
+c(profiles_with_conflicting_labels = n_conflicts,
+  best_possible_accuracy = round(ceiling_acc, 3))
+```
+
+`r n_conflicts` measurement profiles appear with conflicting labels, so even a perfect model could be right at most **`r round(100 * ceiling_acc, 1)`%** of the time. That's a ceiling set by the data, not by the choice of model.
+
+## Trying Simpler Changes
+
+To compare a few ideas fairly, I use 10-fold cross-validation repeated 5 times on all `r nrow(sleep_clean)` unique rows. This is a separate, exploratory check: it uses more data per fold than the original 75/25 split, so its numbers run a bit higher than the test results above. The ideas:
+
+- **Blood pressure as numbers.** Grouping blood pressure into categories throws away information, so try the actual systolic and diastolic values instead.
+- **Drop occupation.** It has many levels with few people each, which adds noise.
+- **A simple model with 5 predictors.** BMI category, systolic and diastolic blood pressure, sleep duration and age, the strongest signals from the EDA and variable importance.
+
+```{r}
+set.seed(7794)
+cv_repeated <- vfold_cv(sleep_clean, v = 10, repeats = 5, strata = class)
+
+make_recipe <- function(formula) {
+  recipe(formula, data = sleep_clean) %>%
+    step_dummy(all_nominal_predictors()) %>%
+    step_nzv(all_predictors()) %>%
+    step_normalize(all_predictors())
+}
+
+f_bp_category <- class ~ gender + age + occupation + sleep_duration + physical_activity_level +
+  stress_level + quality_of_sleep + bmi_category + bp_category + heart_rate + daily_steps
+f_bp_numbers <- class ~ gender + age + occupation + sleep_duration + physical_activity_level +
+  stress_level + quality_of_sleep + bmi_category + systolic_bp + diastolic_bp + heart_rate + daily_steps
+f_no_occupation <- class ~ gender + age + sleep_duration + physical_activity_level +
+  stress_level + quality_of_sleep + bmi_category + systolic_bp + diastolic_bp + heart_rate + daily_steps
+f_five <- class ~ bmi_category + systolic_bp + diastolic_bp + sleep_duration + age
+
+rf_500 <- rand_forest(trees = 500) %>% set_engine("ranger") %>% set_mode("classification")
+log_glm <- logistic_reg() %>% set_engine("glm")
+
+candidates <- list(
+  "Random forest, BP as category"     = list(rf_500, f_bp_category),
+  "Random forest, BP as numbers"      = list(rf_500, f_bp_numbers),
+  "Random forest, BP numbers, no occupation" = list(rf_500, f_no_occupation),
+  "Logistic regression, 5 predictors" = list(log_glm, f_five)
+)
+
+comparison <- imap_dfr(candidates, function(spec, name) {
+  wf <- workflow() %>% add_model(spec[[1]]) %>% add_recipe(make_recipe(spec[[2]]))
+  fit_resamples(wf, cv_repeated, metrics = metric_set(roc_auc, accuracy)) %>%
+    collect_metrics() %>%
+    mutate(Model = name)
+}) %>%
+  dplyr::select(Model, .metric, mean, std_err) %>%
+  pivot_wider(names_from = .metric, values_from = c(mean, std_err)) %>%
+  transmute(Model,
+            ROC_AUC = round(mean_roc_auc, 3), AUC_SE = round(std_err_roc_auc, 3),
+            Accuracy = round(mean_accuracy, 3))
+comparison
+```
+
+```{r, include = FALSE}
+auc_cat <- comparison$ROC_AUC[comparison$Model == "Random forest, BP as category"]
+auc_num <- comparison$ROC_AUC[comparison$Model == "Random forest, BP as numbers"]
+auc_five <- comparison$ROC_AUC[comparison$Model == "Logistic regression, 5 predictors"]
+best_cv_acc <- max(comparison$Accuracy)
+```
+
+Three things stand out:
+
+1. **Accuracy is already close to the ceiling.** The best version reaches `r round(100 * best_cv_acc, 1)`% accuracy, against a maximum possible `r round(100 * ceiling_acc, 1)`%. More complex models can't fix labels that contradict each other.
+2. **Using blood pressure as numbers helps.** ROC AUC moves from `r auc_cat` to `r auc_num`. Grouping blood pressure into categories made the model's job harder.
+3. **A simple model does just as well.** A logistic regression with only 5 predictors reaches a ROC AUC of `r auc_five`, about the same as the random forest. It is also much easier to explain, which matters for anything health-related.
+
+So the most useful improvements here were in how the data is represented, not in using a fancier model.
+
 # Wrapping It Up
 
 After removing `r n_before - n_after` duplicate rows, the **`r best_model`** came out on top in cross-validation, with several other models close behind. Across 20 random train/test splits, it averaged a test ROC AUC of `r round(rep_auc$mean, 3)` and `r round(100 * rep_acc$mean, 1)`% accuracy, compared with roughly `r round(100 * baseline)`% from always guessing "no disorder."
 
-The most important lesson from revisiting this project in 2026 was about evaluation, not about any one model. In my original version, about two-thirds of the rows were duplicates. Copies of the same people landed in both the training and testing sets, so the model was partly being graded on people it had already seen, and the reported results (ROC AUC 0.95, accuracy 91.5%) were too optimistic. I also originally compared models on their training data and tuned a "random forest" with only 2 to 10 trees. Fixing these gives lower but honest numbers.
+The most important lesson from revisiting this project in 2026 was about evaluation, not about any one model. In my original version, about two-thirds of the rows were duplicates. Copies of the same people landed in both the training and testing sets, so the model was partly being graded on people it had already seen, and the reported results (ROC AUC 0.95, accuracy 91.5%) were too optimistic. I also originally compared models on their training data and tuned a "random forest" with only 2 to 10 trees. Fixing these gives lower but honest numbers. And because some identical profiles have different diagnoses, no model could exceed about `r round(100 * ceiling_acc)`% accuracy on this data. The models are already close to that limit, and a simple 5-predictor logistic regression performs about as well as the random forest.
 
 So, where do we go from here? The biggest limitation is the data itself: it is synthetic and small, so the next step would be a real, larger dataset with more diverse populations and additional health measures. Another intriguing avenue is incorporating time-series data. After taking PSTAT 174, I think capturing daily habits and their effects on sleep over weeks or months could offer a dynamic perspective that this approach doesn't cover.
 
